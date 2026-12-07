@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "smfworks.meshtastic",
+  "name": "Meshtastic",
+  "version": "0.1.0",
+  "author": "SMF Works",
+  "license": "MIT",
+  "description": "Meshtastic radio status in the Omarchy bar, with a popup to open the app and stop the AI bot.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Meshtastic",
+    "description": "Radio link, nodes heard, recent messages, battery, channel use and airtime for a Meshtastic radio.",
+    "category": "Status",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

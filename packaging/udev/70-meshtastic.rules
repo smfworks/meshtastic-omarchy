@@ -1,0 +1,13 @@
+# Meshtastic radios on USB serial (install to /etc/udev/rules.d/).
+# Gives the logged-in desktop user access (uaccess) and a stable /dev/meshtastic* name.
+# These USB IDs are shared with other firmware (MeshCore, plain ESP32 projects):
+# the rule grants access only; mtxd still identifies a Meshtastic node by its handshake.
+# Silicon Labs CP210x (Heltec V3, T-Beam, many ESP32 boards)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", TAG+="uaccess", SYMLINK+="meshtastic%n"
+# WCH CH9102 / CH340
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", TAG+="uaccess", SYMLINK+="meshtastic%n"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", TAG+="uaccess", SYMLINK+="meshtastic%n"
+# Espressif native USB (ESP32-S3 boards such as Heltec V4, T-Deck)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", TAG+="uaccess", SYMLINK+="meshtastic%n"
+# nRF52840 boards (RAK4631, T-Echo, Seeed) with the Adafruit bootloader VID
+SUBSYSTEM=="tty", ATTRS{idVendor}=="239a", TAG+="uaccess", SYMLINK+="meshtastic%n"

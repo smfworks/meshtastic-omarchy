@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; script-src 'self'">
+<title>Meshtastic for Omarchy</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/basemaps/basemaps.js"></script>
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<aside id="side">
+  <header id="node">
+    <div class="row"><span id="link-dot" class="dot"></span><strong id="node-name">Meshtastic</strong></div>
+    <div id="node-meta" class="muted small"></div>
+    <div id="radio-offline-note" class="note hidden">Radio offline. You can still draft, shorten and summarize with the local model. Send, requests and refresh are disabled until a Meshtastic radio is connected (USB, WiFi or Bluetooth).</div>
+  </header>
+  <nav id="tabs">
+    <button data-tab="chats" class="active">Chats</button>
+    <button data-tab="nodes">Nodes</button>
+    <button data-tab="map">Map</button>
+    <button data-tab="ai">AI</button>
+    <button data-tab="radio">Radio</button>
+  </nav>
+  <div id="conv-list" class="list"></div>
+</aside>
+<main>
+  <section id="tab-chats" class="tab active">
+    <div id="chat-head" class="bar"><span id="chat-title" class="muted">Pick a channel or node</span>
+      <span class="spacer"></span>
+      <button id="btn-summarize" class="ghost" disabled title="Summarize with the local model">Summarize</button>
+    </div>
+    <div id="summary" class="note hidden"></div>
+    <div id="messages"></div>
+    <form id="composer" class="hidden">
+      <div id="public-warning" class="warn hidden">This channel is public: anyone on the mesh can read it, and you will be asked to confirm.</div>
+      <div class="row">
+        <input id="text" autocomplete="off" maxlength="400" placeholder="Message">
+        <button type="submit" id="btn-send">Send</button>
+      </div>
+      <div class="row small muted">
+        <span id="counter"></span><span class="spacer"></span>
+        <button type="button" id="btn-draft" class="ghost small" title="Turn what you typed into a reply">AI draft</button>
+        <button type="button" id="btn-compress" class="ghost small" title="Shorten to fit">AI shorten</button>
+      </div>
+    </form>
+  </section>
+  <section id="tab-nodes" class="tab">
+    <div class="bar"><strong>Nodes</strong><span class="spacer"></span><button id="btn-refresh" class="ghost">Re-read from radio</button></div>
+    <p class="muted small">The radio's node database. Telemetry, position and traceroute requests transmit.</p>
+    <table class="grid"><thead><tr><th>Name</th><th>Hardware</th><th>Hops</th><th>SNR</th><th>Battery</th><th>Last heard</th><th></th></tr></thead><tbody id="nodes"></tbody></table>
+    <div id="node-panel" class="card hidden"></div>
+  </section>
+  <section id="tab-map" class="tab"><div id="map"></div><div id="map-note" class="note hidden"></div></section>
+  <section id="tab-ai" class="tab">
+    <div class="bar"><strong>AI</strong></div>
+    <div class="card">
+      <h3>Assist</h3>
+      <p class="muted">Draft, shorten and summarize with the local model. Nothing is sent until you press Send.</p>
+    </div>
+    <div class="card">
+      <h3>Bot <span id="bot-state" class="pill"></span></h3>
+      <p class="muted">Answers only allowlisted nodes and secondary channels, never the primary channel or any public one. Replies start with <code id="bot-tag"></code>, are rate limited, and stop when the bot's hourly airtime share is used up.</p>
+      <label class="row"><input type="checkbox" id="bot-enabled"> Bot enabled</label>
+      <label>Allowed nodes (one node id per line, like !a1b2c3d4)<textarea id="bot-contacts" rows="3"></textarea></label>
+      <label>Allowed channels (one secondary channel name per line)<textarea id="bot-channels" rows="3"></textarea></label>
+      <div class="row"><button id="bot-save">Save</button><span class="spacer"></span>
+        <button id="bot-kill" class="danger">Kill switch</button><button id="bot-revive" class="ghost">Clear kill switch</button></div>
+      <div id="bot-msg" class="small"></div>
+    </div>
+    <div class="card"><h3>Audit log</h3><table class="grid small"><tbody id="audit"></tbody></table></div>
+  </section>
+  <section id="tab-radio" class="tab">
+    <div class="bar"><strong>Radio</strong></div>
+    <div class="card"><dl id="radio-info" class="kv"></dl></div>
+    <div class="card"><h3>LoRa</h3><dl id="lora-info" class="kv"></dl></div>
+    <div class="card"><h3>Channels</h3><p class="muted small">Keys are never shown or stored; only whether a channel is public.</p><table class="grid small"><tbody id="channel-info"></tbody></table></div>
+    <div class="card"><h3>Airtime (last hour)</h3><dl id="airtime" class="kv"></dl></div>
+    <div class="card"><h3>Offline map</h3><dl id="maps-info" class="kv"></dl></div>
+  </section>
+</main>
+<div id="toast" class="hidden"></div>
+</body>
+</html>
