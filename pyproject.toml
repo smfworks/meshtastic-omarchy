@@ -13,6 +13,7 @@ dependencies = [
   "aiohttp>=3.10,<4",
   "pmtiles>=3.4,<4",
   "tomli-w>=1.0,<2",
+  "esptool>=5.1,<6",
 ]
 
 [project.scripts]

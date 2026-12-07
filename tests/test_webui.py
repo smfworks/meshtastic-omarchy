@@ -40,9 +40,13 @@ def test_vendored_files_unchanged_and_licensed() -> None:
 
 
 def test_no_html_injection_sinks_in_app() -> None:
-    js = (WEBUI / "app.js").read_text()
-    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
-        assert sink not in js, sink
+    scripts = sorted(WEBUI.glob("*.js"))
+    assert {p.name for p in scripts} >= {"app.js", "flash.js"}
+    for path in scripts:
+        js = path.read_text()
+        sinks = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function")
+        for sink in sinks:
+            assert sink not in js, f"{path.name}: {sink}"
 
 
 def test_failed_to_fetch_is_named_as_daemon_down() -> None:
@@ -50,3 +54,12 @@ def test_failed_to_fetch_is_named_as_daemon_down() -> None:
     script = Path(__file__).with_name("test_request_errors.mjs")
     r = subprocess.run(["node", str(script)], cwd=script.parent, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_flash_page_never_renders_null_as_text() -> None:
+    # The first real screenshot showed stray "null" lines: DOM replaceChildren() turns a null
+    # child into text. Every render in flash.js goes through put(), which drops absent parts.
+    js = (WEBUI / "flash.js").read_text()
+    assert js.count("replaceChildren(") == 1 and "const put = " in js, (
+        "render with put(node, ...parts) instead of node.replaceChildren(...)"
+    )

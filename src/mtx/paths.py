@@ -37,6 +37,10 @@ class Paths:
         return self.state_dir / "endpoint"
 
     @property
+    def firmware_dir(self) -> Path:
+        return self.data_dir / "firmware"
+
+    @property
     def maps_dir(self) -> Path:
         return self.data_dir / "maps"
 

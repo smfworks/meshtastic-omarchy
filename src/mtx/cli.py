@@ -14,6 +14,7 @@ from typing import Any
 
 from mtx import __version__
 from mtx import config as cfg
+from mtx.flash import cli as flash_cli
 from mtx.paths import Paths, default_paths
 
 
@@ -431,6 +432,7 @@ def build_parser() -> argparse.ArgumentParser:
     default_share = str(Path.home() / ".local/share/mtx/share")
     om.add_argument("--share", default=default_share, help="installed share dir")
     om.add_argument("--no-bar", action="store_true", help="copy the widget but do not add it to the bar")
+    flash_cli.add_parser(sub, "mtx")
     return p
 
 
@@ -444,6 +446,7 @@ COMMANDS = {
     "send": cmd_send,
     "node": cmd_node,
     "bot": cmd_bot,
+    "flash": flash_cli.run,
 }
 
 
@@ -458,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "ports":
             return cmd_ports(None, args)
         return COMMANDS[args.cmd](Client(paths), args)
-    except (DaemonError, cfg.ConfigError) as exc:
+    except (DaemonError, cfg.ConfigError, flash_cli.FlashCliError) as exc:
         print(f"mtx: {exc}", file=sys.stderr)
         return 1
 
