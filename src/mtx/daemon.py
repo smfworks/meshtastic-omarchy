@@ -15,6 +15,9 @@ from aiohttp import web
 from mtx import __version__
 from mtx import config as cfg
 from mtx.ai.llm import LocalChatModel
+from mtx.flash.catalog import Catalog
+from mtx.flash.library import Library
+from mtx.flash.manager import Flasher
 from mtx.paths import default_paths
 from mtx.radio.meshtastic_backend import MeshtasticBackend
 from mtx.service import Service
@@ -37,7 +40,18 @@ async def serve() -> None:
         ignore_ports=config.radio.ignore_ports,
     )
     service = Service(config, paths, backend, LocalChatModel(config.ai))
-    webapp = WebApp(service, paths, token, config.web.port)
+    library = Library(config.flash.library_path(paths.firmware_dir), "mtx")
+    library.ensure()
+    flasher = Flasher(
+        library=library,
+        catalog=Catalog(library),
+        radio=service,
+        publish=service.publish,
+        protected_ports=config.flash.protected_ports,
+        baud=config.flash.baud,
+        cli="mtx",
+    )
+    webapp = WebApp(service, paths, token, config.web.port, flasher)
     runner = web.AppRunner(webapp.build(), access_log=None)
     await runner.setup()
     site = web.TCPSite(runner, config.web.host, config.web.port)
@@ -53,6 +67,7 @@ async def serve() -> None:
     radio_task = asyncio.create_task(service.run())
     await stop.wait()
     log.info("stopping")
+    await flasher.close()
     await service.stop()
     radio_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):

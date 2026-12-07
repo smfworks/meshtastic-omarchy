@@ -2,6 +2,7 @@
 // (never as HTML).
 import * as maplibregl from "./vendor/maplibre/maplibre-gl.mjs";
 import { describeRequestError } from "./errors.js";
+import { createFlash } from "./flash.js";
 
 const state = {
   status: null,
@@ -92,6 +93,7 @@ function isPublic(conv) {
 const fmt = (v, digits = 1, unit = "") => (v === null || v === undefined ? "—" : `${Number(v).toFixed(digits)}${unit}`);
 
 // ---- tabs -----------------------------------------------------------------
+const flash = createFlash({ api, h, toast, root: $("tab-flash") });
 document.querySelectorAll("#tabs button").forEach((b) =>
   b.addEventListener("click", () => showTab(b.dataset.tab)),
 );
@@ -101,6 +103,7 @@ function showTab(name) {
   if (name === "map") ensureMap();
   if (name === "ai") loadAudit();
   if (name === "nodes") loadNodes();
+  if (name === "flash") flash.show();
 }
 
 // ---- status ---------------------------------------------------------------
@@ -478,6 +481,7 @@ function connectSocket() {
       case "message": onMessage(msg.data); break;
       case "nodes": state.nodes = msg.data; renderNodes(); renderMarkers(); renderConversations(); break;
       case "channels": state.channels = msg.data; renderConversations(); renderStatus(); break;
+      case "flash": flash.onEvent(msg.data); break;
       case "audit": if ($("tab-ai").classList.contains("active")) loadAudit(); break;
     }
   };

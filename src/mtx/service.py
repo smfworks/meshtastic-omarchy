@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict
 from typing import Any
 
@@ -87,6 +87,9 @@ class Service:
         self._tasks: set[asyncio.Task[Any]] = set()
         self._stop = asyncio.Event()
         self._link_down = asyncio.Event()
+        self.released_for = ""  # why the radio port is handed over (a flash job), "" when it is not
+        self._resume = asyncio.Event()
+        self._parked = asyncio.Event()
         backend.subscribe(self._on_event)
 
     # -- pub/sub for the web UI -------------------------------------------
@@ -119,6 +122,10 @@ class Service:
         last_log = ""
         last_ports = tuple(list_candidate_ports())
         while not self._stop.is_set():
+            if self.released_for:
+                await self._park()
+                last_ports = ()
+                continue
             try:
                 await self._connect()
                 backoff = 2.0
@@ -148,6 +155,8 @@ class Service:
             self.connected_at = None
             if self._stop.is_set():
                 break
+            if self.released_for:
+                continue
             woken = await self._wait_for_retry(backoff, last_ports)
             if woken is not None:
                 last_ports = woken
@@ -177,11 +186,48 @@ class Service:
                 return None
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=min(2.0, remaining))
+            if self.released_for:
+                return None
             ports = tuple(list_candidate_ports())
             if ports != last_ports:
                 log.info("serial devices changed: %s -> %s", last_ports or "none", ports or "none")
                 return ports
         return None
+
+    async def _park(self) -> None:
+        """Hold the radio closed while another tool (the flasher) uses the serial port."""
+        self.connected_at = None
+        self._parked.set()
+        log.info("radio released: %s", self.released_for)
+        self.publish("status", self.status())
+        stop_wait = asyncio.create_task(self._stop.wait())
+        resume_wait = asyncio.create_task(self._resume.wait())
+        await asyncio.wait({stop_wait, resume_wait}, return_when=asyncio.FIRST_COMPLETED)
+        for task in (stop_wait, resume_wait):
+            task.cancel()
+        self._parked.clear()
+        log.info("radio resumed")
+
+    @contextlib.asynccontextmanager
+    async def radio_released(self, reason: str, timeout_s: float = 30.0) -> AsyncIterator[None]:
+        """Close the radio link and keep it closed for the duration (used by flash jobs)."""
+        if self.released_for:
+            raise RuntimeError(f"the radio is already released ({self.released_for})")
+        self.released_for = reason
+        self._resume.clear()
+        self._link_down.set()
+        try:
+            await asyncio.wait_for(self._parked.wait(), timeout_s)
+        except TimeoutError:
+            self.released_for = ""
+            self._resume.set()
+            raise RuntimeError("the radio connection did not let go of the serial port in time") from None
+        try:
+            yield
+        finally:
+            self.released_for = ""
+            self._resume.set()
+            self.publish("status", self.status())
 
     async def stop(self) -> None:
         self._stop.set()
@@ -489,6 +535,7 @@ class Service:
             "connected": self.backend.connected,
             "connected_at": self.connected_at,
             "last_error": self.last_error,
+            "released_for": self.released_for,
             "link": self.config.radio.port,
             "device": asdict(self.device) if self.device else None,
             "self": _public_self(self.me),

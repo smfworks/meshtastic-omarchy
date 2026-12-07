@@ -74,12 +74,29 @@ class BotConfig:
     auto_disable_after_errors: int = 3
 
 
+FLASH_BAUDS = (115200, 230400, 460800, 921600)
+
+
+@dataclass(frozen=True)
+class FlashConfig:
+    # Firmware library; "" means $XDG_DATA_HOME/mtx/firmware. "~" is expanded.
+    library_dir: str = ""
+    baud: int = 460800
+    # Serial devices the Flash page will never open (detect, back up or flash), e.g. a
+    # companion radio you rely on. Use the /dev/serial/by-id/ path.
+    protected_ports: tuple[str, ...] = ()
+
+    def library_path(self, default: Path) -> Path:
+        return Path(os.path.expanduser(self.library_dir)) if self.library_dir else default
+
+
 @dataclass(frozen=True)
 class Config:
     radio: RadioConfig = field(default_factory=RadioConfig)
     web: WebConfig = field(default_factory=WebConfig)
     ai: AIConfig = field(default_factory=AIConfig)
     bot: BotConfig = field(default_factory=BotConfig)
+    flash: FlashConfig = field(default_factory=FlashConfig)
 
     def validate(self) -> Config:
         if self.web.host not in LOOPBACK_HOSTS:
@@ -102,6 +119,13 @@ class Config:
             raise ConfigError("bot.airtime_fraction must be in (0, 0.01]")
         if not 16 <= self.bot.max_reply_bytes <= 140:
             raise ConfigError("bot.max_reply_bytes must be between 16 and 140")
+        if self.flash.library_dir and not os.path.isabs(os.path.expanduser(self.flash.library_dir)):
+            raise ConfigError("flash.library_dir must be an absolute path (or start with ~/)")
+        if self.flash.baud not in FLASH_BAUDS:
+            raise ConfigError(f"flash.baud must be one of {', '.join(map(str, FLASH_BAUDS))}")
+        for port in self.flash.protected_ports:
+            if not port.startswith("/dev/"):
+                raise ConfigError(f"flash.protected_ports entry {port!r} must be a /dev/ path")
         return self
 
     def to_dict(self) -> dict[str, Any]:
@@ -109,6 +133,7 @@ class Config:
         raw["bot"]["allow_contacts"] = list(self.bot.allow_contacts)
         raw["bot"]["allow_channels"] = list(self.bot.allow_channels)
         raw["radio"]["ignore_ports"] = list(self.radio.ignore_ports)
+        raw["flash"]["protected_ports"] = list(self.flash.protected_ports)
         return raw
 
 
@@ -122,7 +147,7 @@ def _section(cls: type, raw: dict[str, Any], name: str) -> Any:
 
 
 def from_dict(raw: dict[str, Any]) -> Config:
-    unknown = set(raw) - {"radio", "web", "ai", "bot"}
+    unknown = set(raw) - {"radio", "web", "ai", "bot", "flash"}
     if unknown:
         raise ConfigError(f"unknown sections: {', '.join(sorted(unknown))}")
     return Config(
@@ -130,6 +155,7 @@ def from_dict(raw: dict[str, Any]) -> Config:
         web=_section(WebConfig, raw.get("web", {}), "web"),
         ai=_section(AIConfig, raw.get("ai", {}), "ai"),
         bot=_section(BotConfig, raw.get("bot", {}), "bot"),
+        flash=_section(FlashConfig, raw.get("flash", {}), "flash"),
     ).validate()
 
 

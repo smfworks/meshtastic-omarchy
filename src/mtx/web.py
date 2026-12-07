@@ -16,6 +16,8 @@ from typing import Any
 from aiohttp import WSMsgType, web
 
 from mtx.ai.llm import LLMUnavailable
+from mtx.flash.manager import Flasher
+from mtx.flash.web import FlashRoutes
 from mtx.maps.download import status as maps_status
 from mtx.maps.tiles import TileSet
 from mtx.paths import Paths
@@ -27,7 +29,7 @@ log = logging.getLogger("mtx.web")
 STATIC_DIR = Path(__file__).parent / "webui"
 COOKIE = "mtx_token"
 LOGIN_CODE_TTL_S = 60.0
-UI_TABS = frozenset({"chats", "nodes", "map", "ai", "radio"})
+UI_TABS = frozenset({"chats", "nodes", "map", "ai", "radio", "flash"})
 _NODE_RE = re.compile(r"^![0-9a-f]{8}$")
 _ASSET_RE = re.compile(r"^[A-Za-z0-9 _.\-/]+$")
 
@@ -63,7 +65,9 @@ def _node(request: web.Request) -> str:
 
 
 class WebApp:
-    def __init__(self, service: Service, paths: Paths, token: str, port: int) -> None:
+    def __init__(
+        self, service: Service, paths: Paths, token: str, port: int, flasher: Flasher | None = None
+    ) -> None:
         self.service = service
         self.paths = paths
         self.token = token
@@ -73,6 +77,7 @@ class WebApp:
         self.tiles = TileSet(paths.maps_dir / "us")
         self.assets_dir = paths.maps_dir / "assets"
         self._login_codes: dict[str, float] = {}
+        self.flasher = flasher
 
     # -- middleware ----------------------------------------------------------
     @web.middleware
@@ -142,6 +147,9 @@ class WebApp:
         r.add_post("/api/bot", self.bot_update)
         r.add_post("/api/bot/kill", self.bot_kill)
         r.add_post("/api/bot/revive", self.bot_revive)
+        if self.flasher is not None:
+            # Uploads stream through multipart with their own size cap; JSON bodies keep the 64 KB limit.
+            FlashRoutes(self.flasher).register(r)
         r.add_static("/static", STATIC_DIR, show_index=False, follow_symlinks=False)
         return app
 

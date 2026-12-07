@@ -103,6 +103,72 @@ with no key or the well-known default key always needs an explicit confirmation
 Text messages are limited to 200 bytes (the firmware allows 233; the margin leaves room for the
 `[ai]` tag and multi-byte characters).
 
+## Flash firmware (works offline)
+
+The **Flash** tab (and `mtx flash ...`) puts Meshtastic firmware on a board from a local firmware
+library, so a power cut or an internet outage does not stop you from setting up or repairing a
+node. Only adding builds from the online list needs internet; flashing never does. esptool is
+installed with the app and runs from its own environment; nothing is downloaded at flash time.
+
+1. **Board.** Attached USB serial ports with their USB id, the by-id path, the bridge chip and the
+   boards that usually carry it, plus mounted UF2 drives and small unmounted removable disks (an
+   nRF52 bootloader drive; **Mount** uses udisks). **Detect chip** asks an ESP32 what it is; it
+   resets the board, so it only runs when you press it. A port another program holds (for example
+   `mcxd`) is shown with the program's name and is never opened; ports in `flash.protected_ports`
+   are never opened at all.
+2. **Firmware.** The library (`~/.local/share/mtx/firmware`, or `flash.library_dir`) holds one folder
+   per build with the files, a `<file>.sha256` sidecar for each, and `build.json` (source URL,
+   release, board, variant, platform, sha256, md5 and download date). Add builds by:
+   - **Official releases**: pick a release from the cached list (refreshing it needs internet),
+     pick boards, download. Downloads only go to GitHub release hosts over HTTPS (every redirect is
+     checked), the archive must match the sha256 GitHub publishes for it, and each file must match
+     the md5 in the release's `.mt.json`. **Download recommended set** fetches Heltec V3 and V4,
+     T-Beam, T-Deck, Station G2, RAK4631, T-Echo, Heltec T114 and the nRF52 factory-erase UF2s from
+     the latest stable release (about 42 MB in the library).
+   - **Add files from disk** (upload in the app, `mtx flash import FILE...`), or copy files into the
+     library's `import/` folder, for example from a USB stick, and press **Scan import folder**
+     (`mtx flash rescan`). Official file names are grouped by board with their `.mt.json`; other
+     files are checked by contents: ESP32 image header and chip, partition table for a full image,
+     UF2 blocks and family. DFU `.zip` packages and `.hex` files are refused (not supported).
+3. **Review and flash.** Pick full erase and install, update (app only, keeps settings) or restore
+   a backup, review the exact plan (board, firmware, version, variant, method, erase or not, every
+   write with its offset and size, warnings), then type the plan's phrase, such as
+   `ERASE heltec-v3`. A plan runs once and expires after 15 minutes. During the job the app's
+   radio connection is released and then resumes, and the board's port is locked so that
+   MeshCore for Omarchy's discovery leaves it alone too (the lock is shared by both apps).
+
+| Boards | Method | Backup | Status |
+| --- | --- | --- | --- |
+| ESP32, ESP32-S3, -C3, -C6 (Heltec V3/V4, T-Beam, T-Deck, Station G2) | esptool over USB serial: full (`--erase-all`, factory image + OTA loader + filesystem at the offsets from the board's partition table), update (app at `app0`), restore | whole flash read into the library first (on by default) | simulated only |
+| nRF52840 (RAK4631, T-Echo, Heltec T114) | UF2 copy to the bootloader drive (double-tap reset), or a 1200-baud touch on the serial port when you tick it | not possible | simulated only |
+| RP2040 | UF2 copy (hold BOOTSEL) | not possible | simulated only |
+| nRF52 serial DFU (adafruit-nrfutil), OTA over BLE/WiFi, STM32 | not implemented | | |
+
+Checks before and after: the library re-hashes every file before a job; esptool is told the chip
+(`--chip`) and stops if the board is a different one; a detected chip that differs from the build
+is refused before anything runs; a board whose USB bridge is an nRF52 or RP2040 is refused for an
+ESP32 build. After writing, esptool reads back each region's hash ("Hash of data verified."): the
+job fails unless every write is verified. A UF2 install succeeds when the drive ejects (the
+bootloader accepted the image and restarted). Every job writes a log to the library's `logs/`
+with the plan, each file's sha256, the full tool output, the result and a rollback note (the
+`mtx flash plan --build <backup> --mode restore` command when a backup was taken).
+
+A **full erase gives the node a new identity**: new keys and node number, and its settings and
+channels are gone. Re-add channels from your own records afterwards. An update keeps them.
+
+**Offline flashing, step by step** (board on USB, no internet):
+
+```bash
+mtx flash devices                       # find the board's /dev/serial/by-id path
+mtx flash builds                        # pick a build id for that board
+mtx flash plan --build <id> --device /dev/serial/by-id/<board> --mode full --backup
+mtx flash run <plan-id>                 # type the phrase it shows, e.g. ERASE heltec-v3
+# nRF52: double-tap reset, then use the drive's mount point as --device
+mtx flash plan --build <uf2-id> --device /run/media/$USER/<DRIVE> --mode full
+```
+
+Or open the app's **Flash** tab and follow the three steps.
+
 ## The AI layer
 
 The AI layer talks only to a model server on `127.0.0.1` over plain HTTP (an OpenAI-compatible
@@ -160,6 +226,11 @@ enabled = false
 allow_contacts = []      # node ids, e.g. "!a1b2c3d4"
 allow_channels = []
 airtime_fraction = 0.01
+
+[flash]
+library_dir = ""         # firmware library; "" means ~/.local/share/mtx/firmware
+baud = 460800            # esptool speed: 115200, 230400, 460800 or 921600
+protected_ports = []     # by-id paths the Flash page must never open, e.g. a companion you rely on
 ```
 
 Data lives in `~/.local/share/mtx` (SQLite store, maps) and `~/.local/state/mtx` (API token, kill
@@ -203,6 +274,17 @@ that a timeout or NAK becomes an error in the app instead of the library exiting
 - **Read-only radio config.** Region, preset, channels and keys are shown, not edited; use the
   official apps or CLI to change them. The app never shows or stores PSKs or channel URLs.
 - No store-and-forward, range test, waypoints, canned messages or MQTT controls yet.
+- **Flashing has not been tried on a real board yet.** The flash flow is tested end to end with a
+  simulated esptool (its real output format), fake USB/sysfs trees and a fake UF2 drive, and the
+  official builds were downloaded and verified for real, but no board has been erased or written
+  with it. Until one has, keep the backup on and have a second way to flash (the official web
+  flasher) handy.
+- Flashing nRF52 boards needs the UF2 bootloader (all current RAK4631, T-Echo and T114 boards have
+  it); serial DFU with adafruit-nrfutil is not implemented, and neither is OTA over BLE or WiFi.
+- The holder check sees only your own processes. A port opened by another user's process (for
+  example a root service) is not named; esptool then fails to talk to the board and the job stops.
+- Jobs and plans live in the daemon's memory: restarting `mtxd` forgets them (the logs and the
+  library stay). If a flash is interrupted mid-write, the board needs a full erase and install.
 - The ACK rules follow the firmware: a channel message is "relayed" when another node rebroadcasts
   it (or the firmware reports success), not when every listener has it.
 

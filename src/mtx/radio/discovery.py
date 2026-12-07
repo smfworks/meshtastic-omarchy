@@ -5,6 +5,7 @@ Rules (each covered by a test):
 * A port another process has open (for example mcxd, the MeshCore daemon) is
   skipped: we never write to it and never take it.
 * Ports in ``radio.ignore_ports`` are skipped.
+* Ports another app is flashing (the shared flash lock, see ``mtx.flash.portlock``) are skipped.
 * A port is opened exactly the way the official ``meshtastic`` library opens
   it (HUPCL cleared, 115200 baud, exclusive). DTR and RTS are never written,
   so an ESP32 auto-reset circuit sees no edge from us beyond what the library
@@ -30,6 +31,7 @@ import serial  # type: ignore[import-untyped]
 from meshtastic.protobuf import mesh_pb2
 
 from mtx.config import list_candidate_ports
+from mtx.flash.portlock import is_flashing
 
 log = logging.getLogger("mtx.discovery")
 
@@ -160,6 +162,9 @@ def find_port(
             continue
         if real in busy:
             notes.append(f"{path}: open in another program (left alone)")
+            continue
+        if is_flashing(real):
+            notes.append(f"{path}: being flashed (left alone)")
             continue
         if probe(path):
             return path, notes
