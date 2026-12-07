@@ -153,3 +153,16 @@ async def test_ai_draft_works_when_radio_is_offline(offline_client: TestClient) 
     )
     assert send.status == 409
     assert "radio offline" in (await send.json())["error"]
+
+
+async def test_scratch_pad_drafts_with_no_radio_and_no_channels(offline_client: TestClient) -> None:
+    """A fresh install with no radio has no channels, so the UI drafts in a scratch pad."""
+    assert await (await offline_client.get("/api/channels", headers=AUTH)).json() == []
+    r = await offline_client.post(
+        "/api/ai/draft", headers=AUTH, json={"kind": "draft", "peer": "", "intent": "meetup moved to 9am"}
+    )
+    assert r.status == 200 and (await r.json())["text"]
+    send = await offline_client.post(
+        "/api/send", headers=AUTH, json={"kind": "draft", "peer": "", "text": "x"}
+    )
+    assert send.status in (400, 409)  # a scratch-pad draft can never be sent
