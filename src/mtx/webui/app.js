@@ -187,7 +187,8 @@ async function loadConversations() {
   renderConversations();
 }
 function renderConversations() {
-  const items = [];
+  // The scratch pad is never sent: it keeps AI draft and shorten usable with no radio and no channels.
+  const items = [{ kind: "draft", peer: "", title: "Scratch pad", sub: "AI drafts, never sent" }];
   for (const ch of state.channels) {
     const conv = state.conversations.find((c) => c.kind === "channel" && c.peer === String(ch.idx));
     items.push({ kind: "channel", peer: String(ch.idx), title: `# ${ch.name}`, sub: ch.is_public ? "public" : "private", last: conv?.last_at });
@@ -206,14 +207,18 @@ function renderConversations() {
 }
 async function openConversation(kind, peer) {
   state.current = { kind, peer };
+  const scratch = kind === "draft";
   showTab("chats");
-  $("chat-title").textContent = kind === "channel" ? `# ${channelName(peer)}` : `${nodeName(peer)} (${peer})`;
+  $("chat-title").textContent = scratch
+    ? "Scratch pad (not sent; copy a draft into a chat to send it)"
+    : kind === "channel" ? `# ${channelName(peer)}` : `${nodeName(peer)} (${peer})`;
   $("chat-title").classList.remove("muted");
   $("composer").classList.remove("hidden");
+  $("btn-send").classList.toggle("hidden", scratch);
   $("public-warning").classList.toggle("hidden", !isPublic(state.current));
-  $("btn-summarize").disabled = false;
+  $("btn-summarize").disabled = scratch;
   $("summary").classList.add("hidden");
-  state.messages = await api("GET", `/api/messages?kind=${kind}&peer=${encodeURIComponent(peer)}`);
+  state.messages = scratch ? [] : await api("GET", `/api/messages?kind=${kind}&peer=${encodeURIComponent(peer)}`);
   renderMessages();
   renderConversations();
   updateCounter();
@@ -268,7 +273,7 @@ function updateCounter() {
   $("counter").textContent = `${bytes(text)}/${TEXT_LIMIT} bytes`;
   $("counter").classList.toggle("bad", bytes(text) > TEXT_LIMIT);
   clearTimeout(estimateTimer);
-  if (!text || !state.current) return;
+  if (!text || !state.current || state.current.kind === "draft") return;
   estimateTimer = setTimeout(async () => {
     try {
       const est = await api("POST", "/api/estimate", { ...state.current, text });
@@ -280,7 +285,7 @@ $("text").addEventListener("input", updateCounter);
 $("composer").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const text = $("text").value.trim();
-  if (!text || !state.current) return;
+  if (!text || !state.current || state.current.kind === "draft") return;
   const body = { ...state.current, text };
   if (isPublic(state.current)) {
     if (!confirm(`Send on the public channel ${channelName(state.current.peer)}? Anyone on the mesh can read:\n\n${text}`)) return;

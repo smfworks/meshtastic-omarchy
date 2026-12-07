@@ -134,7 +134,7 @@ class Service:
                 self.last_error = self._radio_error_message(exc)
                 attempts += 1
                 if self.last_error != last_log or attempts == 1 or attempts % 10 == 0:
-                    log.warning("radio offline: %s (retrying in %.0fs)", self.last_error, backoff)
+                    log.warning("%s (retrying in %.0fs)", self.last_error, backoff)
                     last_log = self.last_error
                 else:
                     log.debug("radio still offline: %s (retrying in %.0fs)", self.last_error, backoff)
