@@ -1,0 +1,15 @@
+[Unit]
+Description=Meshtastic daemon for Omarchy (mtxd)
+Documentation=https://github.com/smfworks/meshtastic-omarchy
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/mtxd
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+Nice=5
+MemoryMax=768M
+
+[Install]
+WantedBy=default.target

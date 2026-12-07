@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: uv sync --locked
+      - name: Ruff
+        run: |
+          uv run ruff check src tests
+          uv run ruff format --check src tests
+      - name: Mypy
+        run: uv run mypy
+      - name: Tests
+        run: uv run pytest -q
+
+  shell-and-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: |
+          shellcheck install.sh uninstall.sh
+          shellcheck -s bash -e SC2034,SC2154,SC2164 packaging/arch/PKGBUILD packaging/arch/meshtastic-omarchy.install
+      - name: JavaScript syntax
+        run: |
+          node --check src/mtx/webui/app.js
+          node --check src/mtx/webui/errors.js
+      - name: Plugin manifest is valid JSON
+        run: python3 -m json.tool omarchy/plugin/smfworks.meshtastic/manifest.json > /dev/null
+
+  firmware-sim:
+    # Real Meshtastic firmware with a simulated radio (meshtasticd -s): no LoRa hardware, no RF.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: uv sync --locked
+      - name: Start meshtasticd simulator
+        run: |
+          docker run -d --name mtx-sim -p 127.0.0.1:4403:4403 meshtastic/meshtasticd:latest meshtasticd -s
+          for _ in $(seq 60); do (exec 3<>/dev/tcp/127.0.0.1/4403) 2>/dev/null && exit 0; sleep 1; done
+          docker logs mtx-sim; exit 1
+      - name: Simulator tests
+        env:
+          MTX_SIM_HOST: 127.0.0.1
+        run: uv run pytest -q tests/test_sim.py -rs
+      - name: Simulator log on failure
+        if: failure()
+        run: docker logs mtx-sim | tail -200

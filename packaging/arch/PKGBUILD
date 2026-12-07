@@ -1,0 +1,58 @@
+# Maintainer: SMF Works
+#
+# Build:   makepkg -si
+# Then, as your user:
+#   systemctl --user enable --now mtxd
+#   mtx omarchy install --share /usr/share/meshtastic-omarchy
+#
+# The Python dependencies (meshtastic, aiohttp, pmtiles, tomli-w) are not all in
+# the Arch repos, so they are installed from PyPI into a private virtualenv
+# under /usr/lib/meshtastic-omarchy during package().
+
+pkgname=meshtastic-omarchy-git
+_pkgname=meshtastic-omarchy
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Meshtastic LoRa mesh messaging for Omarchy: daemon, web app, CLI and bar widget"
+arch=(any)
+url="https://github.com/smfworks/meshtastic-omarchy"
+license=(MIT)
+depends=(python)
+makedepends=(git)
+optdepends=('chromium: app window via omarchy-launch-webapp')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+install=meshtastic-omarchy.install
+source=("$_pkgname::git+${MTX_SOURCE:-$url.git}")
+sha256sums=(SKIP)
+options=(!strip !debug)
+
+pkgver() {
+  cd "$_pkgname"
+  local base
+  base=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+  printf "%s.r%s.%s" "$base" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+package() {
+  cd "$_pkgname"
+  local venv="/usr/lib/$_pkgname"
+  python -m venv "$pkgdir$venv"
+  "$pkgdir$venv/bin/python" -m pip install --quiet --no-cache-dir --no-compile .
+  # Scripts in the venv point at the build directory; point them at the install path.
+  grep -rlI --null "$pkgdir" "$pkgdir$venv/bin" | xargs -0 -r sed -i "s|$pkgdir||g"
+  rm -f "$pkgdir$venv"/bin/activate*
+
+  install -d "$pkgdir/usr/bin"
+  ln -s "$venv/bin/mtx" "$pkgdir/usr/bin/mtx"
+  ln -s "$venv/bin/mtxd" "$pkgdir/usr/bin/mtxd"
+
+  install -Dm644 packaging/systemd/mtxd.service "$pkgdir/usr/lib/systemd/user/mtxd.service"
+  sed -i 's|^ExecStart=.*|ExecStart=/usr/bin/mtxd|' "$pkgdir/usr/lib/systemd/user/mtxd.service"
+  install -Dm644 packaging/udev/70-meshtastic.rules "$pkgdir/usr/lib/udev/rules.d/70-meshtastic.rules"
+
+  install -d "$pkgdir/usr/share/$_pkgname"
+  cp -r omarchy/plugin "$pkgdir/usr/share/$_pkgname/plugin"
+  install -Dm644 src/mtx/webui/icon.svg "$pkgdir/usr/share/$_pkgname/icon.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
