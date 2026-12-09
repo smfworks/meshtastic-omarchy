@@ -54,6 +54,7 @@ Arch users can build a package instead: `cd packaging/arch && makepkg -si`.
 | USB serial | `"auto"` (default) or a path such as `/dev/serial/by-id/usb-...` | Auto-discovery sends the Meshtastic stream handshake to each candidate port and only uses one that answers. |
 | Wi-Fi / Ethernet | `"tcp:<host>"` or `"tcp:<host>:<port>"` | The node's TCP API, port 4403 by default. Also works with `meshtasticd` on Linux. |
 | Bluetooth | `"ble:<name or address>"` | Experimental, see the gaps below. |
+| Several radios, one at a time | a comma-separated list, e.g. `"auto, tcp:127.0.0.1:4403"` | Tried in order; the first radio that answers wins, and a failed one is skipped. Example: a USB serial board first, else a `meshtasticd` MeshStick. It re-checks while offline, so plugging the other radio in is picked up without a config edit. It does not hot-swap while a radio is still connected. |
 
 ```bash
 mtx ports                 # what auto-discovery would probe, what it skips and why (opens nothing)
@@ -208,7 +209,7 @@ mtx bot kill                     # stop immediately; `mtx bot revive` to clear
 
 ```toml
 [radio]
-port = "auto"            # or "/dev/serial/by-id/...", "tcp:<host>", "ble:<name>"
+port = "auto"            # or "/dev/serial/by-id/...", "tcp:<host>", "ble:<name>", or a list: "auto, tcp:127.0.0.1:4403"
 ignore_ports = []        # serial paths auto-discovery must never open
 sync_clock = true        # set the node's clock from this computer on connect (local, no RF)
 stats_interval_s = 60

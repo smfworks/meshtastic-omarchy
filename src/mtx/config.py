@@ -29,7 +29,9 @@ TCP_DEFAULT_PORT = 4403
 class RadioConfig:
     # "auto" (USB serial, found by a Meshtastic handshake), a serial path such
     # as "/dev/ttyUSB0", "tcp:<host>[:4403]" for a WiFi/Ethernet node or
-    # meshtasticd, or "ble:<name or address>" (experimental).
+    # meshtasticd, or "ble:<name or address>" (experimental). A comma-separated list is tried in
+    # order, first one that answers wins: "auto, tcp:127.0.0.1:4403" = a USB serial radio if one
+    # is plugged in, else meshtasticd (e.g. a CH341 MeshStick).
     port: str = "auto"
     # Serial devices never probed by "auto", e.g. a radio running other firmware.
     ignore_ports: tuple[str, ...] = ()
@@ -105,7 +107,7 @@ class Config:
     def validate(self) -> Config:
         if self.web.host not in LOOPBACK_HOSTS:
             raise ConfigError("web.host must be a loopback address; mtx never listens on the network")
-        parse_target(self.radio.port)
+        parse_targets(self.radio.port)
         parts = urlsplit(self.ai.endpoint)
         if parts.scheme != "http" or parts.hostname not in LOOPBACK_HOSTS:
             raise ConfigError("ai.endpoint must be plain http on 127.0.0.1 (local model only)")
@@ -226,6 +228,20 @@ def parse_target(port: str) -> Target:
     if value.startswith("/dev/"):
         return Target("serial", value)
     raise ConfigError(f"radio.port {port!r}: use auto, /dev/<device>, tcp:<host>[:port] or ble:<name>")
+
+
+MAX_TARGETS = 4
+
+
+def parse_targets(port: str) -> list[Target]:
+    """Parse ``radio.port``: one target, or several separated by commas, tried in order."""
+    parts = [p.strip() for p in port.split(",")] if "," in port else [port]
+    if len(parts) > MAX_TARGETS:
+        raise ConfigError(f"radio.port {port!r}: at most {MAX_TARGETS} targets")
+    targets = [parse_target(p) for p in parts]
+    if len(set(targets)) != len(targets):
+        raise ConfigError(f"radio.port {port!r}: the same target is listed twice")
+    return targets
 
 
 UART_TAGS = (
