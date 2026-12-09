@@ -34,7 +34,7 @@ async def serve() -> None:
         cfg.save(paths.config_file, config)
     token = load_or_create_token(paths.token_file)
     backend = MeshtasticBackend(
-        cfg.parse_target(config.radio.port),
+        cfg.parse_targets(config.radio.port),
         connect_timeout_s=config.radio.connect_timeout_s,
         request_timeout_s=config.radio.request_timeout_s,
         ignore_ports=config.radio.ignore_ports,

@@ -44,6 +44,7 @@ Docs come last. Add a row below in the same change.
 | Vendored JS/CSS is unmodified and licensed | pinned SHA-256 | `test_vendored_files_unchanged_and_licensed` |
 | Every file `index.html`/`app.js` references exists | CI | `test_index_references_existing_files`, `test_app_imports_exist` |
 | TX power is shown as the effective output when the radio caps it: the node only reports its setting (a MeshStick 1262 showed 30 dBm while transmitting at 22) | `tx_power_display`, `radio.tx_power_cap_dbm`; status adds `self.lora.tx_power` | `tests/test_tx_power.py` |
+| The app follows whichever radio is plugged in: `radio.port` takes a list, tried in order (`auto, tcp:127.0.0.1:4403` = USB serial first, then meshtasticd). A Heltec on serial and a CH341 MeshStick behind meshtasticd can't be plugged in together, and a hand-edited port was the only way to switch | `config.parse_targets`, `MeshtasticBackend.connect` | `tests/test_radio_fallback.py` |
 | No test doubles in `src/`; fakes live in `tests/` (`fakes.py`, `fake_firmware.py`) | review | – |
 | No employer names anywhere; the org is SMF Works | maintainers' private deny-terms scan before every push | – |
 

@@ -20,7 +20,7 @@ import asyncio
 import contextlib
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from meshtastic.protobuf import config_pb2, mesh_pb2, portnums_pb2, telemetry_pb2
@@ -211,7 +211,7 @@ class MeshtasticBackend:
 
     def __init__(
         self,
-        target: Target,
+        target: Target | Sequence[Target],
         connect_timeout_s: float = 60.0,
         request_timeout_s: float = 60.0,
         ignore_ports: tuple[str, ...] = (),
@@ -219,7 +219,10 @@ class MeshtasticBackend:
         find_port: PortFinder | None = None,
     ) -> None:
         self.name = "meshtastic"
-        self.target = target
+        self.targets: tuple[Target, ...] = (target,) if isinstance(target, Target) else tuple(target)
+        if not self.targets:
+            raise ValueError("MeshtasticBackend needs at least one target")
+        self.target = self.targets[0]
         self.connect_timeout_s = connect_timeout_s
         self.request_timeout_s = request_timeout_s
         self.ignore_ports = ignore_ports
@@ -330,28 +333,39 @@ class MeshtasticBackend:
         return bool(event.is_set()) if event is not None else True
 
     async def connect(self) -> DeviceInfo:
+        """Try each configured target in order; the first radio that answers wins."""
         async with self._lock:
             self._loop = asyncio.get_running_loop()
-            target = self.target
-            if target.kind == "serial" and not target.address:
-                path, notes = await asyncio.to_thread(self._find_port)
-                if path is None:
-                    detail = "; ".join(notes) if notes else "no USB serial device found"
-                    raise RadioError(f"radio offline: no Meshtastic radio answered ({detail})")
-                target = Target("serial", path)
-            self._pub_subscribe()
-            try:
-                self._iface = await asyncio.to_thread(self._factory, target)
-            except ConfigError:
-                raise
-            except Exception as exc:
-                self._iface = None
-                raise RadioError(f"radio offline: {target.describe()}: {exc}") from exc
-            if self._iface is None or getattr(self._iface, "myInfo", None) is None:
-                await self._close_iface()
-                raise RadioError(f"radio offline: {target.describe()} did not send its node info")
-            self._link = target.describe()
-            return self._device_info()
+            failures: list[str] = []
+            for configured in self.targets:
+                try:
+                    return await self._connect_one(configured)
+                except RadioError as exc:
+                    failures.append(str(exc).removeprefix("radio offline: "))
+            if len(failures) == 1:
+                raise RadioError(f"radio offline: {failures[0]}")
+            raise RadioError("radio offline: " + "; ".join(failures))
+
+    async def _connect_one(self, target: Target) -> DeviceInfo:
+        if target.kind == "serial" and not target.address:
+            path, notes = await asyncio.to_thread(self._find_port)
+            if path is None:
+                detail = "; ".join(notes) if notes else "no USB serial device found"
+                raise RadioError(f"radio offline: no Meshtastic radio answered ({detail})")
+            target = Target("serial", path)
+        self._pub_subscribe()
+        try:
+            self._iface = await asyncio.to_thread(self._factory, target)
+        except ConfigError:
+            raise
+        except Exception as exc:
+            self._iface = None
+            raise RadioError(f"radio offline: {target.describe()}: {exc}") from exc
+        if self._iface is None or getattr(self._iface, "myInfo", None) is None:
+            await self._close_iface()
+            raise RadioError(f"radio offline: {target.describe()} did not send its node info")
+        self._link = target.describe()
+        return self._device_info()
 
     async def _close_iface(self) -> None:
         iface, self._iface = self._iface, None
