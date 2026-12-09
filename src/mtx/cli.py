@@ -114,6 +114,9 @@ def cmd_status(client: Client, args: argparse.Namespace) -> int:
             f"CR4/{lora.get('cr')}, hop limit {lora.get('hop_limit')}"
             + ("" if lora.get("tx_enabled", True) else ", TX DISABLED")
         )
+        tx = lora.get("tx_power") or {}
+        if tx.get("text"):
+            print(f"tx power  {tx['text']}")
         if me.get("lat") or me.get("lon"):
             print(f"position  {me['lat']:.5f}, {me['lon']:.5f}")
     if st.get("battery_level") is not None:
