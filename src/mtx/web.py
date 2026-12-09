@@ -133,6 +133,7 @@ class WebApp:
         r.add_post("/api/send", self.send)
         r.add_post("/api/estimate", self.estimate)
         r.add_post("/api/refresh", self.refresh)
+        r.add_post("/api/radio/rescan", self.rescan_radio)
         r.add_post("/api/node/{node}/request/{kind}", self.node_request)
         r.add_get("/api/node/{node}/telemetry", self.node_telemetry)
         r.add_get("/api/node/{node}/positions", self.node_positions)
@@ -264,6 +265,9 @@ class WebApp:
                 "airtime_s": round(self.service.estimate_airtime(kind, peer, text), 3) if text else 0,
             }
         )
+
+    async def rescan_radio(self, request: web.Request) -> web.StreamResponse:
+        return _json(self.service.request_rescan())
 
     async def refresh(self, request: web.Request) -> web.StreamResponse:
         await self.service.refresh()

@@ -18,6 +18,7 @@ from mtx.airtime import AirtimeGovernor, text_packet_bytes, time_on_air
 from mtx.config import list_candidate_ports
 from mtx.db import Store
 from mtx.paths import Paths
+from mtx.radio import linkwatch
 from mtx.radio.base import (
     BROADCAST_NUM,
     DeviceInfo,
@@ -90,6 +91,8 @@ class Service:
         self.released_for = ""  # why the radio port is handed over (a flash job), "" when it is not
         self._resume = asyncio.Event()
         self._parked = asyncio.Event()
+        self._rescan = asyncio.Event()  # set by POST /api/radio/rescan: retry the whole target list now
+        self.stick_starter: Callable[[], str] | None = None  # starts meshtasticd when the MeshStick is in
         backend.subscribe(self._on_event)
 
     # -- pub/sub for the web UI -------------------------------------------
@@ -120,7 +123,7 @@ class Service:
         backoff = 2.0
         attempts = 0
         last_log = ""
-        last_ports = tuple(list_candidate_ports())
+        last_ports = self._signature()
         while not self._stop.is_set():
             if self.released_for:
                 await self._park()
@@ -163,7 +166,7 @@ class Service:
                 backoff = 2.0
                 attempts = 0
             else:
-                last_ports = tuple(list_candidate_ports())
+                last_ports = self._signature()
                 backoff = min(backoff * 2, 60.0)
 
     def _radio_error_message(self, exc: BaseException) -> str:
@@ -177,22 +180,60 @@ class Service:
             return text
         return f"radio offline: {text}"
 
-    async def _wait_for_retry(self, backoff: float, last_ports: tuple[str, ...]) -> tuple[str, ...] | None:
-        """Wait up to backoff seconds, but return early if a serial device appears or changes."""
+    def _tcp_targets(self) -> list[tuple[str, int]]:
+        try:
+            targets = cfg.parse_targets(self.config.radio.port)
+        except cfg.ConfigError:
+            return []
+        return [(t.address, t.port) for t in targets if t.kind == "tcp"]
+
+    def _signature(self) -> tuple[object, ...]:
+        """What the offline retry loop watches: serial devices plus which loopback TCP APIs listen."""
+        listening = tuple(linkwatch.loopback_listening(h, p) for h, p in self._tcp_targets())
+        return (tuple(list_candidate_ports()), listening)
+
+    async def _wait_for_retry(self, backoff: float, last: tuple[object, ...]) -> tuple[object, ...] | None:
+        """Wait up to backoff seconds, but return early if a serial device appears or changes, a
+        loopback TCP API (meshtasticd) starts or stops listening, or a rescan is requested."""
         deadline = self.clock() + backoff
         while not self._stop.is_set():
             remaining = deadline - self.clock()
             if remaining <= 0:
                 return None
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._stop.wait(), timeout=min(2.0, remaining))
+            stop_wait = asyncio.create_task(self._stop.wait())
+            rescan_wait = asyncio.create_task(self._rescan.wait())
+            await asyncio.wait(
+                {stop_wait, rescan_wait}, timeout=min(2.0, remaining), return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in (stop_wait, rescan_wait):
+                task.cancel()
             if self.released_for:
                 return None
-            ports = tuple(list_candidate_ports())
-            if ports != last_ports:
-                log.info("serial devices changed: %s -> %s", last_ports or "none", ports or "none")
-                return ports
+            if self._rescan.is_set():
+                self._rescan.clear()
+                log.info("rescan requested: retrying the radio list now")
+                return self._signature()
+            now = self._signature()
+            if now != last:
+                log.info("radio devices changed: %s -> %s", last, now)
+                return now
         return None
+
+    def request_rescan(self) -> dict[str, Any]:
+        """Try the whole radio.port list now; start meshtasticd first if the MeshStick is plugged in
+        but its API is not listening yet. No RF."""
+        started = ""
+        tcp = self._tcp_targets()
+        if (
+            self.stick_starter is not None
+            and tcp
+            and not any(linkwatch.loopback_listening(h, p) for h, p in tcp)
+            and linkwatch.meshstick_present()
+        ):
+            started = self.stick_starter()
+        if not self.backend.connected:
+            self._rescan.set()
+        return {"ok": True, "connected": self.backend.connected, "meshtasticd": started}
 
     async def _park(self) -> None:
         """Hold the radio closed while another tool (the flasher) uses the serial port."""

@@ -461,6 +461,13 @@ $("bot-save").addEventListener("click", async () => {
   } catch (e) { $("bot-msg").textContent = e.message; $("bot-msg").className = "small bad"; }
   refreshStatus();
 });
+$("btn-rescan-radio")?.addEventListener("click", async () => {
+  try {
+    const r = await api("POST", "/api/radio/rescan");
+    toast(r.meshtasticd === "start requested" ? "Rescanning radios; starting meshtasticd for the MeshStick" : "Rescanning radios");
+    setTimeout(refreshStatus, 3000);
+  } catch (e) { toast(e.message, true); }
+});
 $("bot-kill").addEventListener("click", async () => { await api("POST", "/api/bot/kill"); refreshStatus(); loadAudit(); });
 $("bot-revive").addEventListener("click", async () => { await api("POST", "/api/bot/revive"); refreshStatus(); loadAudit(); });
 

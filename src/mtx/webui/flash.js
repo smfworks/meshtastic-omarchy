@@ -38,7 +38,7 @@ export function createFlash({ api, h, toast, root }) {
     el.upload.addEventListener("change", upload);
     put(root,
       h("div", { class: "bar" }, h("strong", {}, "Flash firmware"), el.lib, h("span", { class: "spacer" }),
-        h("button", { class: "ghost", onclick: () => load(true) }, "Rescan devices")),
+        h("button", { class: "ghost", onclick: rescanDevices }, "Rescan devices")),
       h("p", { class: "note small" },
         "Flashing works with no internet: builds come from the local firmware library. " +
         "The online list only adds builds to the library. While a board is being flashed the app's own " +
@@ -55,6 +55,12 @@ export function createFlash({ api, h, toast, root }) {
   const card = (title, ...body) => h("div", { class: "card" }, h("h3", {}, title), ...body);
 
   // ---- data ------------------------------------------------------------------
+  async function rescanDevices() {
+    // Also retry the app's radio link (the whole radio.port list) and start meshtasticd if the
+    // MeshStick is plugged in; before, this button only re-listed serial boards for flashing.
+    try { await api("POST", "/api/radio/rescan"); } catch { /* the device list still reloads */ }
+    await load(true);
+  }
   async function load(force = false) {
     if (st.loaded && !force) return;
     try {
