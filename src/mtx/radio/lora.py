@@ -4,6 +4,7 @@ well-known channel keys that make a channel readable by anyone."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -68,3 +69,28 @@ def channel_is_public(index: int, role: str, name: str, psk: bytes) -> bool:
 
 def preset_params(name: str) -> Preset | None:
     return PRESETS.get(name.upper())
+
+
+def tx_power_display(setting_dbm: int, cap_dbm: int = 0) -> dict[str, Any]:
+    """What the Radio page and `mtx status` show for TX power.
+
+    The node reports its *setting* (``lora.tx_power``). A board that caps its output lower (the
+    MeshStick 1262: ``SX126X_MAX_POWER: 22``) transmits at the cap; meshtasticd logs
+    "Final Tx power: 22 dBm" while the setting stays 30. The cap is not in the phone API, so it
+    comes from ``radio.tx_power_cap_dbm`` (0 = unknown). ``effective_dbm`` is None when the
+    setting is the region default (0) and no cap is known."""
+    setting = int(setting_dbm)
+    cap = int(cap_dbm)
+    if cap > 0 and (setting == 0 or setting > cap):
+        effective: int | None = cap
+    else:
+        effective = setting or None
+    if setting == 0:
+        text = "region default" if effective is None else f"{effective} dBm (region default, radio cap)"
+    elif effective is not None and effective < setting:
+        text = f"{effective} dBm (setting {setting} dBm, capped by the radio)"
+    elif cap > 0:
+        text = f"{setting} dBm (radio cap {cap} dBm)"
+    else:
+        text = f"{setting} dBm"
+    return {"setting_dbm": setting, "cap_dbm": cap or None, "effective_dbm": effective, "text": text}

@@ -37,6 +37,10 @@ class RadioConfig:
     request_timeout_s: float = 60.0
     sync_clock: bool = True
     stats_interval_s: int = 60
+    # Highest TX power the connected radio can actually put out, in dBm (0 = unknown). The node
+    # only reports its setting; e.g. the MeshStick 1262 caps at 22 (SX126X_MAX_POWER in its
+    # meshtasticd board file) while the setting reads 30.
+    tx_power_cap_dbm: int = 0
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,8 @@ class Config:
             raise ConfigError("flash.library_dir must be an absolute path (or start with ~/)")
         if self.flash.baud not in FLASH_BAUDS:
             raise ConfigError(f"flash.baud must be one of {', '.join(map(str, FLASH_BAUDS))}")
+        if not 0 <= self.radio.tx_power_cap_dbm <= 40:
+            raise ConfigError("radio.tx_power_cap_dbm must be between 0 (unknown) and 40")
         for port in self.flash.protected_ports:
             if not port.startswith("/dev/"):
                 raise ConfigError(f"flash.protected_ports entry {port!r} must be a /dev/ path")

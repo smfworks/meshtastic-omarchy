@@ -212,6 +212,7 @@ port = "auto"            # or "/dev/serial/by-id/...", "tcp:<host>", "ble:<name>
 ignore_ports = []        # serial paths auto-discovery must never open
 sync_clock = true        # set the node's clock from this computer on connect (local, no RF)
 stats_interval_s = 60
+tx_power_cap_dbm = 0     # radio's real max TX power if lower than the setting; 0 = unknown (MeshStick 1262: 22)
 
 [web]
 port = 8775              # always bound to 127.0.0.1

@@ -141,7 +141,9 @@ function renderStatus() {
     ["Modem", lora.use_preset ? `${lora.modem_preset} preset` : "custom"],
     ["Parameters", `BW ${lora.bw_khz} kHz · SF${lora.sf} · CR 4/${lora.cr}`],
     ["Hop limit", lora.hop_limit],
-    ["TX power", lora.tx_power_dbm ? `${lora.tx_power_dbm} dBm` : "region default"],
+    ["TX power", lora.tx_power && lora.tx_power.text
+      ? lora.tx_power.text
+      : lora.tx_power_dbm ? `${lora.tx_power_dbm} dBm` : "region default"],
     ["Transmit", lora.tx_enabled ? "enabled" : "disabled in firmware"],
     ["Frequency slot", lora.override_frequency_mhz ? `override ${lora.override_frequency_mhz} MHz` : lora.frequency_slot || "from primary channel name"],
   ] : [["LoRa", "—"]]);

@@ -29,7 +29,7 @@ from mtx.radio.base import (
     node_id,
     node_num,
 )
-from mtx.radio.lora import PRESETS
+from mtx.radio.lora import PRESETS, tx_power_display
 
 log = logging.getLogger("mtx.service")
 
@@ -538,7 +538,7 @@ class Service:
             "released_for": self.released_for,
             "link": self.config.radio.port,
             "device": asdict(self.device) if self.device else None,
-            "self": _public_self(self.me),
+            "self": _public_self(self.me, self.config.radio.tx_power_cap_dbm),
             "battery_level": st.get("battery_level"),
             "voltage": st.get("voltage"),
             "channel_utilization": st.get("channel_utilization"),
@@ -560,11 +560,13 @@ class Service:
         }
 
 
-def _public_self(me: SelfInfo | None) -> dict[str, Any] | None:
+def _public_self(me: SelfInfo | None, tx_power_cap_dbm: int = 0) -> dict[str, Any] | None:
     if me is None:
         return None
     data = asdict(me)
     data["id"] = me.id
+    if me.lora is not None:
+        data["lora"]["tx_power"] = tx_power_display(me.lora.tx_power_dbm, tx_power_cap_dbm)
     return data
 
 
