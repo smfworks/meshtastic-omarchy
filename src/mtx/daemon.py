@@ -8,7 +8,9 @@ import contextlib
 import json
 import logging
 import os
+import shutil
 import signal
+import subprocess
 
 from aiohttp import web
 
@@ -26,6 +28,24 @@ from mtx.web import WebApp, load_or_create_token
 log = logging.getLogger("mtxd")
 
 
+def start_meshtasticd_if_stick() -> str:
+    """Ask the user systemd manager to start meshtasticd (fixed unit name, no shell). Its
+    ExecCondition skips the start when the MeshStick is absent. Returns a short status word."""
+    exe = shutil.which("systemctl")
+    if exe is None:
+        return "no systemctl"
+    try:
+        done = subprocess.run(  # noqa: S603 - fixed argv, no user input
+            [exe, "--user", "--no-block", "start", "meshtasticd.service"],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "start failed"
+    return "start requested" if done.returncode == 0 else "start failed"
+
+
 async def serve() -> None:
     paths = default_paths()
     paths.ensure()
@@ -40,6 +60,7 @@ async def serve() -> None:
         ignore_ports=config.radio.ignore_ports,
     )
     service = Service(config, paths, backend, LocalChatModel(config.ai))
+    service.stick_starter = start_meshtasticd_if_stick
     library = Library(config.flash.library_path(paths.firmware_dir), "mtx")
     library.ensure()
     flasher = Flasher(

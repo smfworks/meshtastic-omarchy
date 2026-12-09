@@ -54,7 +54,7 @@ Arch users can build a package instead: `cd packaging/arch && makepkg -si`.
 | USB serial | `"auto"` (default) or a path such as `/dev/serial/by-id/usb-...` | Auto-discovery sends the Meshtastic stream handshake to each candidate port and only uses one that answers. |
 | Wi-Fi / Ethernet | `"tcp:<host>"` or `"tcp:<host>:<port>"` | The node's TCP API, port 4403 by default. Also works with `meshtasticd` on Linux. |
 | Bluetooth | `"ble:<name or address>"` | Experimental, see the gaps below. |
-| Several radios, one at a time | a comma-separated list, e.g. `"auto, tcp:127.0.0.1:4403"` | Tried in order; the first radio that answers wins, and a failed one is skipped. Example: a USB serial board first, else a `meshtasticd` MeshStick. It re-checks while offline, so plugging the other radio in is picked up without a config edit. It does not hot-swap while a radio is still connected. |
+| Several radios, one at a time | a comma-separated list, e.g. `"auto, tcp:127.0.0.1:4403"` | Tried in order; the first radio that answers wins, and a failed one is skipped. Example: a USB serial board first, else a `meshtasticd` MeshStick. While offline it re-checks every 2 s whether a serial device changed or a loopback TCP API (meshtasticd) started listening, so a replugged radio is picked up within a few seconds without a config edit. **Rescan radios** (in the offline note) and the Flash page's **Rescan devices** retry the whole list at once, and start `meshtasticd` if the MeshStick is plugged in but its API is down. It does not hot-swap while a radio is still connected. |
 
 ```bash
 mtx ports                 # what auto-discovery would probe, what it skips and why (opens nothing)
